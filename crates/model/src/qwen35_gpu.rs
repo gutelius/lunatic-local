@@ -988,6 +988,9 @@ impl Qwen35Gpu {
         // Optional Q6KP M=4 burst-verification scratch & backup state (for lossless SuffixDrafter wide verify W<=16!)
         let can_burst_ver = q6kp_lo2_u32.is_some() && gpu.coopmat.supported && (is_moe || e < 4096);
         let i_ver_h4 = alloc_f32(&mut keep, gpu, if can_burst_ver { 4 * e } else { 4 })?;
+        // Q4_OP_RMS_NORM_Q always stores the normalized F32 rows to binding 2: give the M=4 verify a real
+        // [4, e] destination instead of the 64-byte dummy (Metal does not drop out-of-bounds writes).
+        let i_ver_hn4 = alloc_f32(&mut keep, gpu, if can_burst_ver { 4 * e } else { 4 })?;
         let i_ver_q8_4 = alloc_bytes(&mut keep, gpu, if can_burst_ver { (4 * e) as u64 } else { 4 })?;
         let i_ver_sa_4 = alloc_f32(&mut keep, gpu, if can_burst_ver { 4 * (e / 32) } else { 4 })?;
         let i_ver_xm4 = alloc_f32(&mut keep, gpu, if can_burst_ver { 4 * (e / 16) * 4 } else { 4 })?;
@@ -1306,7 +1309,7 @@ impl Qwen35Gpu {
             let d = &keep[i_dummy];
             let pc = PcQ6kp { n_rows: vocab as u32, k: e as u32, lo2_off_u32: lo2_u32, pad: 0 };
             let pcb = bytemuck::bytes_of(&pc).to_vec();
-            let p_on4 = push_pipe(&mut pipes, pipe_q4_op(gpu, Q4_OP_RMS_NORM_Q, 4, &keep[i_ver_h4], &keep[i_output_norm], d, &keep[i_ver_q8_4], &keep[i_ver_sa_4], d)?);
+            let p_on4 = push_pipe(&mut pipes, pipe_q4_op(gpu, Q4_OP_RMS_NORM_Q, 4, &keep[i_ver_h4], &keep[i_output_norm], &keep[i_ver_hn4], &keep[i_ver_q8_4], &keep[i_ver_sa_4], d)?);
             let (c, p, q8, sa, xm, up, met, am) = (
                 &keep[w_lm_head.ci], &keep[w_lm_head.pi], &keep[i_ver_q8_4], &keep[i_ver_sa_4],
                 &keep[i_ver_xm4], &keep[i_ver_up4], &keep[i_ver_met4], &keep[i_ver_am4],
