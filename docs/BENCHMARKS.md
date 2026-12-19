@@ -883,6 +883,22 @@ For a [high-reuse function rename](../recipes/flint-v1.1/flint-v1.1-m4-16gb.md#w
 - **Multi-Chunk Prefill & UMA Oversubscription Optimizations:**
   Skips unread final-layer (`blk.39`) `Q`/FA2/256-expert MoE work on middle prefill chunks, deduplicates repeated per-chunk Layer-1 PLE n-gram rows in L1 with overlapped next-chunk `MADV_WILLNEED` / NVMe prefetch (plus automatic `exFAT` random-read filesystem warning), and slices oversized `.qsc` sidecars into `256 MiB` decayed-hotness `MTLResidencySet` windows on 16–36 GiB Macs.
 
+### Qwen4-35B-A3B on Apple M2 Ultra (60-core GPU, 192 GB UMA) — measured on `0.5.10`
+
+Setup, memory budgets and accuracy are in the [M2 Ultra recipe](../recipes/qwen4-35b-a3b/qwen4-35b-a3b-m2-ultra.md).
+Summary (macOS 26.7.4, one model at a time, greedy, `--ctx 32768 --slots 1`):
+
+| model | prompt tokens | prefill | decode |
+|---|---:|---:|---:|
+| `Qwen4-35B-A3B-UD-IQ4_XS` (41 blocks, inline MTP) | 782 / 22,142 | 845 ms / 19.1 s | 92.7 / 94.4 tok/s |
+| `Qwen4-35B-A3B-Cyber-IQ4_XS` (40 blocks, no `blk.40`) | 22,142 | 17.9 s | 74.8 tok/s (66.9 with `--no-draft`) |
+| the same + external `MTP/mtp-*.gguf` sidecar | 22,142 | 18.7 s | **92.5 tok/s** warm (90.8 cold) |
+
+`lunatic-local bench`: stock UD-IQ4_XS 385.4 GB/s composed (`IQ4_XS` 427.5 GB/s), Cyber IQ4_XS 425.0 GB/s composed.
+A Qwen4 GGUF without `blk.40.*` tensors has no drafter; an external `mtp-*.gguf` containing
+`blk.40.nextn.eh_proj.weight` in the model directory or `MTP/` is auto-discovered on Metal
+(`qwen4: loaded external MTP head ...`, banner `mtp+burst+f16gdn`).
+
 ## Development & Testing
 
 ```bash
