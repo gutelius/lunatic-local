@@ -885,19 +885,22 @@ For a [high-reuse function rename](../recipes/flint-v1.1/flint-v1.1-m4-16gb.md#w
 
 ### Qwen4-35B-A3B on Apple M2 Ultra (60-core GPU, 192 GB UMA) — measured on `0.5.10`
 
-Setup, memory budgets and accuracy are in the [M2 Ultra recipe](../recipes/qwen4-35b-a3b/qwen4-35b-a3b-m2-ultra.md).
-Summary (macOS 26.7.4, one model at a time, greedy, `--ctx 32768 --slots 1`):
+[@gutelius reported](https://github.com/lunaroute/lunatic-local/issues/102) these results on a **prompt-echo task**
+(listing handler names), not free-form prose. Setup: macOS 26.7.4, one model and client at a time,
+greedy decoding, `LUNATIC_SUFFIX=0`, `--ctx 32768 --slots 1`. Cold = unique prompt; warm = exact repeat.
 
-| model | prompt tokens | prefill | decode |
-|---|---:|---:|---:|
-| `Qwen4-35B-A3B-UD-IQ4_XS` (41 blocks, inline MTP) | 782 / 22,142 | 845 ms / 19.1 s | 92.7 / 94.4 tok/s |
-| `Qwen4-35B-A3B-Cyber-IQ4_XS` (40 blocks, no `blk.40`) | 22,142 | 17.9 s | 74.8 tok/s (66.9 with `--no-draft`) |
-| the same + external `MTP/mtp-*.gguf` sidecar | 22,142 | 18.7 s | **92.5 tok/s** warm (90.8 cold) |
+| Qwen4-35B-A3B checkpoint | Prompt tokens | Cold prefill | Cold decode | Warm decode |
+|---|---:|---:|---:|---:|
+| Stock UD-IQ4_XS, inline MTP | 782 | 845 ms | 92.7 tok/s | — |
+| Stock UD-IQ4_XS, inline MTP | 22,142 | 19.1 s | 94.4 tok/s | — |
+| Cyber IQ4_XS, no MTP | 22,142 | 17.8–18.1 s | 74.3 tok/s | 74.8 tok/s |
+| Cyber IQ4_XS, external MTP | 22,142 | 18.7–18.8 s | 90.8 tok/s | **92.5 tok/s** |
 
-`lunatic-local bench`: stock UD-IQ4_XS 385.4 GB/s composed (`IQ4_XS` 427.5 GB/s), Cyber IQ4_XS 425.0 GB/s composed.
-A Qwen4 GGUF without `blk.40.*` tensors has no drafter; an external `mtp-*.gguf` containing
-`blk.40.nextn.eh_proj.weight` in the model directory or `MTP/` is auto-discovered on Metal
-(`qwen4: loaded external MTP head ...`, banner `mtp+burst+f16gdn`).
+On the same Cyber checkpoint, the external MTP head improved warm decode by **24%** but increased cold
+prefill time. The separate `--no-draft` run reached 66.9 tok/s. In the `lunatic-local bench` matvec
+microbenchmark, composed bandwidth was 385.4 GB/s for stock (`IQ4_XS` kernels: 427.5 GB/s) and 425.0 GB/s
+for Cyber. See the [M2 Ultra recipe](../recipes/qwen4-35b-a3b/qwen4-35b-a3b-m2-ultra.md) for checkpoint
+links, Metal head discovery, memory budgets, accuracy and observed greedy output differences.
 
 ## Development & Testing
 
